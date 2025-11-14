@@ -1,5 +1,6 @@
 package com.fonyou.prueba.services.impl;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 
@@ -11,9 +12,13 @@ import org.springframework.stereotype.Service;
 
 import com.fonyou.prueba.dto.PersonajeRequestDTO;
 import com.fonyou.prueba.dto.PersonajeResponseDTO;
+import com.fonyou.prueba.entity.PeliculasEntity;
 import com.fonyou.prueba.entity.PersonajeEntity;
+import com.fonyou.prueba.entity.PersonajePeliculaEntity;
 import com.fonyou.prueba.exception.ApiException;
 import com.fonyou.prueba.exception.EMensajeException;
+import com.fonyou.prueba.repository.PeliculaRepository;
+import com.fonyou.prueba.repository.PersonajePeliculaRepository;
 import com.fonyou.prueba.repository.PersonajeRepository;
 import com.fonyou.prueba.services.PersonajeService;
 import com.fonyou.prueba.utils.GeneralMapper;
@@ -28,45 +33,47 @@ public class PersonajeServiceImpl implements PersonajeService {
     private FileStorageService fileStorageService;
 
     @Autowired
+    private PersonajePeliculaRepository personajePeliculaRepository;
+
+    @Autowired
+    private PeliculaRepository peliculaRepository;
+
+    @Autowired
     private GeneralMapper generalMapper;
 
     @Override
-    @Cacheable(value = "personajes", key = "'all'")
-    public List<PersonajeResponseDTO> findAll() {
-        try {
-            return personajeRepository.findAll()
-                    .stream()
-                    .map(t -> generalMapper.toDto(t, fileStorageService))
-                    .toList();
-        } catch (Exception e) {
-            throw new ApiException("Error al obtener la lista de personajes",
-                    EMensajeException.E500, e);
-        }
+    @Cacheable(value = "personajes", key = "'pelicula_' + #idPelicula")
+    public List<PersonajeResponseDTO> findAll(Long idPelicula) {
+        return findAllFilteredByPelicula(null, idPelicula);
     }
 
     @Override
-    @Cacheable(value = "personajes", key = "#orderBy")
-    public List<PersonajeResponseDTO> findAllOrderedBy(String orderBy) {
+    @Cacheable(value = "personajes", key = "'pelicula_' + #idPelicula + '_' + #orderBy")
+    public List<PersonajeResponseDTO> findAllOrderedBy(String orderBy, Long idPelicula) {
+        return findAllFilteredByPelicula(orderBy, idPelicula);
+    }
+
+    private List<PersonajeResponseDTO> findAllFilteredByPelicula(String orderBy, Long idPelicula) {
         try {
             List<PersonajeEntity> personajes;
-
-            switch (orderBy.toLowerCase(Locale.ROOT)) {
+            switch (orderBy != null ? orderBy.toLowerCase(Locale.ROOT) : "") {
                 case "nombre":
-                    personajes = personajeRepository.findAllByOrderByNombreAsc();
+                    personajes = personajeRepository.findAllByPeliculaIdOrderByNombre(idPelicula);
                     break;
                 case "fecha":
-                    personajes = personajeRepository.findAllByOrderByFechaCreacionAsc();
+                    personajes = personajeRepository.findAllByPeliculaIdOrderByFechaCreacion(idPelicula);
                     break;
                 default:
-                    personajes = personajeRepository.findAll();
+                    personajes = personajeRepository.findAllByPeliculaId(idPelicula);
             }
 
             return personajes.stream()
                     .map(t -> generalMapper.toDto(t, fileStorageService))
                     .toList();
         } catch (Exception e) {
-            throw new ApiException("Error al obtener personajes ordenados por: " + orderBy,
-                    EMensajeException.E500, e);
+            String mensaje = idPelicula != null ? "Error al obtener personajes de la película ID: " + idPelicula
+                    : "Error al obtener la lista de personajes";
+            throw new ApiException(mensaje, EMensajeException.E500, e);
         }
     }
 
@@ -103,6 +110,20 @@ public class PersonajeServiceImpl implements PersonajeService {
 
             PersonajeEntity personaje = generalMapper.toEntity(personajeRequestDTO, fileStorageService);
             PersonajeEntity savedPersonaje = personajeRepository.save(personaje);
+
+            if (personajeRequestDTO.getIdPelicula() != null) {
+                PeliculasEntity pelicula = peliculaRepository.findById(personajeRequestDTO.getIdPelicula())
+                        .orElseThrow(() -> new ApiException("Película no encontrada", EMensajeException.E404));
+
+                PersonajePeliculaEntity relacion = PersonajePeliculaEntity.builder()
+                        .personaje(savedPersonaje)
+                        .pelicula(pelicula)
+                        .rol(personajeRequestDTO.getRol())
+                        .fechaCreacion(LocalDateTime.now())
+                        .build();
+
+                personajePeliculaRepository.save(relacion);
+            }
             return generalMapper.toDto(savedPersonaje, fileStorageService);
         } catch (ApiException e) {
             throw e;
@@ -128,15 +149,16 @@ public class PersonajeServiceImpl implements PersonajeService {
                         EMensajeException.E400);
             }
             if (personajeRequestDTO.getImagen() != null && !personajeRequestDTO.getImagen().isEmpty()) {
-                if (existingPersonaje.getImagenUrl() != null && !existingPersonaje.getImagenUrl().isEmpty()) {
-                    fileStorageService.borrar(existingPersonaje.getImagenUrl());
-                }
+                // if (existingPersonaje.getImagenUrl() != null &&
+                // !existingPersonaje.getImagenUrl().isEmpty()) {
+                // fileStorageService.borrar(existingPersonaje.getImagenUrl());
+                // }
                 String nuevaImagenUrl = fileStorageService.guardar(personajeRequestDTO.getImagen());
                 existingPersonaje.setImagenUrl(nuevaImagenUrl);
             }
             existingPersonaje.setNombre(personajeRequestDTO.getNombre());
             existingPersonaje.setIdentificacion(personajeRequestDTO.getIdentificacion());
-            existingPersonaje.setRol(personajeRequestDTO.getRol());
+            // existingPersonaje.setRol(personajeRequestDTO.getRol());
             existingPersonaje.setDescripcion(personajeRequestDTO.getDescripcion());
 
             PersonajeEntity updatedPersonaje = personajeRepository.save(existingPersonaje);
@@ -165,20 +187,6 @@ public class PersonajeServiceImpl implements PersonajeService {
             throw e;
         } catch (Exception e) {
             throw new ApiException("Error al eliminar el personaje con id: " + id,
-                    EMensajeException.E500, e);
-        }
-    }
-
-    @Override
-    @Cacheable(value = "personajes", key = "'search_' + #searchTerm")
-    public List<PersonajeResponseDTO> search(String searchTerm) {
-        try {
-            return personajeRepository.searchByNombreOrRol(searchTerm)
-                    .stream()
-                    .map(t -> generalMapper.toDto(t, fileStorageService))
-                    .toList();
-        } catch (Exception e) {
-            throw new ApiException("Error al buscar personajes con término: " + searchTerm,
                     EMensajeException.E500, e);
         }
     }

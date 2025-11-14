@@ -15,16 +15,17 @@ public interface PersonajeRepository extends JpaRepository<PersonajeEntity, Long
 
     Optional<PersonajeEntity> findByIdentificacion(String identificacion);
 
-    List<PersonajeEntity> findAllByOrderByNombreAsc();
+    @Query("SELECT DISTINCT p FROM PersonajeEntity p JOIN p.peliculas pp JOIN pp.pelicula pel WHERE pel.id = :idPelicula ORDER BY p.nombre ASC")
+    List<PersonajeEntity> findAllByPeliculaIdOrderByNombre(@Param("idPelicula") Long idPelicula);
 
-    List<PersonajeEntity> findAllByOrderByFechaCreacionAsc();
+    @Query("SELECT DISTINCT p FROM PersonajeEntity p JOIN p.peliculas pp JOIN pp.pelicula pel WHERE pel.id = :idPelicula ORDER BY p.fechaCreacion ASC")
+    List<PersonajeEntity> findAllByPeliculaIdOrderByFechaCreacion(@Param("idPelicula") Long idPelicula);
 
-    List<PersonajeEntity> findByNombreContainingIgnoreCase(String nombre);
+    @Query("SELECT p FROM PersonajeEntity p JOIN FETCH p.peliculas pp JOIN FETCH pp.pelicula pel WHERE pel.id = :idPelicula")
+    List<PersonajeEntity> findAllByPeliculaId(@Param("idPelicula") Long idPelicula);
 
     boolean existsByIdentificacion(String identificacion);
 
     boolean existsByIdentificacionAndIdNot(String identificacion, Long id);
 
-    @Query("SELECT p FROM PersonajeEntity p WHERE LOWER(p.nombre) LIKE LOWER(CONCAT('%', :searchTerm, '%')) OR LOWER(p.rol) LIKE LOWER(CONCAT('%', :searchTerm, '%'))")
-    List<PersonajeEntity> searchByNombreOrRol(@Param("searchTerm") String searchTerm);
 }

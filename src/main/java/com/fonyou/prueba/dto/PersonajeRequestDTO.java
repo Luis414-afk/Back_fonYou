@@ -27,4 +27,6 @@ public class PersonajeRequestDTO {
 
     private String descripcion;
 
+    private Long idPelicula;
+
 }

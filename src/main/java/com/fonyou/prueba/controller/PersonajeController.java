@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -31,6 +32,7 @@ import jakarta.validation.Valid;
 @RestController
 @RequestMapping("/api/personajes")
 @Tag(name = "Personajes", description = "API para gestión de personajes")
+@CrossOrigin
 public class PersonajeController {
 
     @Autowired
@@ -41,12 +43,13 @@ public class PersonajeController {
     @ApiResponse(responseCode = "500", description = "Error interno del servidor", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
     @GetMapping
     public ResponseEntity<List<PersonajeResponseDTO>> getAllPersonajes(
-            @Parameter(description = "Campo por el cual ordenar los resultados (opcional)", example = "nombre") @RequestParam(required = false) String orderBy) {
+            @Parameter(description = "Campo por el cual ordenar los resultados (opcional)", example = "nombre") @RequestParam(required = false) String orderBy,
+            @Parameter(description = "Id de la pelicula para filtrar resultados", example = "1") @RequestParam(required = true) Long idPelicula) {
         List<PersonajeResponseDTO> personajes;
         if (orderBy != null && !orderBy.isEmpty()) {
-            personajes = personajeService.findAllOrderedBy(orderBy);
+            personajes = personajeService.findAllOrderedBy(orderBy, idPelicula);
         } else {
-            personajes = personajeService.findAll();
+            personajes = personajeService.findAll(idPelicula);
         }
         return ResponseEntity.ok(personajes);
     }
@@ -69,16 +72,6 @@ public class PersonajeController {
             @Parameter(description = "Número de identificación del personaje", example = "123456789") @PathVariable String identificacion) {
         PersonajeResponseDTO personaje = personajeService.findByIdentificacion(identificacion);
         return ResponseEntity.ok(personaje);
-    }
-
-    @Operation(summary = "Buscar personajes", description = "Busca personajes que coincidan con el criterio de búsqueda proporcionado")
-    @ApiResponse(responseCode = "200", description = "Búsqueda realizada exitosamente", content = @Content(mediaType = "application/json", schema = @Schema(implementation = PersonajeResponseDTO.class)))
-    @ApiResponse(responseCode = "500", description = "Error interno del servidor", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
-    @GetMapping("/search")
-    public ResponseEntity<List<PersonajeResponseDTO>> searchPersonajes(
-            @Parameter(description = "Término de búsqueda", example = "superman", required = true) @RequestParam String q) {
-        List<PersonajeResponseDTO> personajes = personajeService.search(q);
-        return ResponseEntity.ok(personajes);
     }
 
     @Operation(summary = "Crear un nuevo personaje", description = "Crea un nuevo personaje con la información proporcionada")
